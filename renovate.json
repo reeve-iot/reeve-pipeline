@@ -3,7 +3,8 @@
   "extends": [
     "config:recommended",
     ":semanticCommits",
-    ":separateMultipleMajorReleases"
+    ":separateMultipleMajorReleases",
+    "github>reeve-iot/reeve:renovate-licenses"
   ],
   "dependencyDashboard": false,
   "enabledManagers": [
