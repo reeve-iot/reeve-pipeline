@@ -4,6 +4,8 @@ A small .NET library that walks an ordered set of stages one step per tick. Each
 `Down`, so a run that fails part-way is unwound in reverse order from a journal you store. It is a routing
 slip with compensation (the core of a saga).
 
+Part of [Reeve](https://reeve-iot.dev). Available on [NuGet](https://www.nuget.org/packages/Reeve.Pipeline).
+
 The library has no persistence, no scheduler and no dependency injection, and the package takes no
 dependencies. Workflow engines such as WorkflowCore, Elsa or MassTransit Courier want to own the loop and the
 tables. If you already have a leader-elected loop and a row to write to, this library only supplies the state
