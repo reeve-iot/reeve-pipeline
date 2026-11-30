@@ -45,7 +45,17 @@ public sealed record StageEntry(
     DateTimeOffset EnteredAtUtc,
     PipelineDirection Direction,
     StageEntryState State,
-    string? Detail);
+    string? Detail)
+{
+    /// <summary>Whether the stage was reversible when this entry was written, as declared by the pipeline the
+    /// run was using then. Recorded on forward entries so that a later definition that relaxes or drops the
+    /// stage cannot unlock compensation past it. Null on entries written before 1.1.0, and on compensating
+    /// entries.</summary>
+    public bool? ReversibleWhenEntered { get; init; }
+
+    /// <summary>The operator reason in effect when an irreversible stage was entered; null otherwise.</summary>
+    public string? IrreversibleReasonWhenEntered { get; init; }
+}
 
 /// <summary>The whole of a run's durable state. The caller stores it, in its own row and its own format;
 /// this library ships no serialiser.</summary>
@@ -56,6 +66,14 @@ public sealed record PipelineJournal(
 {
     /// <summary>An empty run, going forward.</summary>
     public static PipelineJournal New() => new([], PipelineDirection.Forward, PipelineState.Running);
+
+    /// <summary>The <see cref="Pipeline{TContext}.Fingerprint"/> of the definition this run was started
+    /// against, written by the runner on the run's first tick. A runner whose pipeline has a different
+    /// fingerprint answers <see cref="PipelineTickResult.DefinitionChanged"/> and calls nothing. Null on a
+    /// journal that has not been ticked yet, and on journals written before 1.1.0, which are stamped on their
+    /// next tick. A host that has checked a stored run against a new definition accepts it by setting this to
+    /// the new fingerprint.</summary>
+    public string? DefinitionFingerprint { get; init; }
 
     /// <summary>Whether this run has an outcome. Ticking a terminal journal is a no-op, not an error.</summary>
     public bool IsTerminal => State != PipelineState.Running;

@@ -5,6 +5,37 @@ All notable changes to `Reeve.Pipeline` are documented here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Removing or renaming a public member is a major
 change.
 
+## 1.1.0 - Unreleased
+
+### Security
+
+- A run is no longer resumed under a changed definition. `AdvanceAsync` used to pick the next stage from the
+  last journal entry alone, so a stage inserted before the last completed one was skipped, a completed stage
+  moved later ran again, and moving the last completed stage to the end marked the run `Completed`. The
+  forward entries must now be exactly the leading stages of `Order`; otherwise the tick returns the new
+  `PipelineTickResult.DefinitionChanged` and calls nothing.
+- The journal records `DefinitionFingerprint`, the new `Pipeline<TContext>.Fingerprint` (a hash of `Order`
+  and each stage's reversibility), on its first tick. A tick under a pipeline with another fingerprint returns
+  `DefinitionChanged`. Journals written by 1.0.x have no fingerprint; they are still read and are stamped on
+  their next tick.
+- `CanCompensate` fails closed: an entered stage that is no longer in the pipeline refuses compensation
+  instead of being treated as reversible. Forward entries record `ReversibleWhenEntered` and
+  `IrreversibleReasonWhenEntered`, and a stage recorded as irreversible refuses compensation even if the
+  definition later relaxes it.
+- `Resolve` refuses a stage placed `Before` the head and a stage anchored on itself, starts its walk only from
+  stages nothing has to precede, and checks that the order holds every stage exactly once. A `Before(head)`
+  together with a self-anchored stage used to resolve to an order with the head twice and a stage missing.
+- The release workflow pins every action to a commit, validates the tag against `<Version>`, checks that the
+  tagged commit is on `main`, builds without publish permissions, and publishes from a separate job behind the
+  `nuget` environment that runs no repository code.
+
+### Changed
+
+- Hosts that switch exhaustively over `PipelineTickResult` must handle `DefinitionChanged`. Hosts that
+  serialise journals should store the new `DefinitionFingerprint`, `ReversibleWhenEntered` and
+  `IrreversibleReasonWhenEntered` members. The operations guide's upgrade section explains how to change a
+  definition while runs are in flight.
+
 ## 1.0.1 - 2026-11-26
 
 ### Changed
