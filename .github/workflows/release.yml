@@ -4,38 +4,119 @@ on:
   push:
     tags: ['v*']
 
-permissions:
-  contents: write
-  id-token: write
+# Nothing by default; each job asks for exactly what it needs.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  publish:
+  # Runs the repository's code (build, tests, MSBuild targets) with a read-only token and no OIDC.
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-dotnet@v6
+      - name: Validate the tag against the project version
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          if ! [[ "$TAG" =~ $semver ]]; then
+            echo "::error::Tag '$TAG' is not v followed by a SemVer 2.0 version."
+            exit 1
+          fi
+          version="${TAG#v}"
+          declared="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"
+          if [[ "$version" != "$declared" ]]; then
+            echo "::error::Tag version '$version' does not match <Version>$declared</Version> in Directory.Build.props."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Check that the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo "::error::$GITHUB_SHA is not on main; release only from main."
+            exit 1
+          fi
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
-      - run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-      - run: dotnet build Reeve.Pipeline.slnx -c Release /p:Version=$VERSION
-      - run: dotnet pack src/Reeve.Pipeline -c Release -o artifacts/nupkg --no-build /p:Version=$VERSION
+      # The version comes from Directory.Build.props, checked above; nothing from the tag reaches MSBuild.
+      - run: dotnet build Reeve.Pipeline.slnx -c Release
+      - run: dotnet pack src/Reeve.Pipeline -c Release -o artifacts/nupkg --no-build
       - run: dotnet test tests/Reeve.Pipeline.Tests -c Release --no-build
       - name: Extract the release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           awk -v v="$VERSION" '$0 ~ "^## " { if (found) exit; found = index($0, "## " v " ") == 1; next } found' \
-            CHANGELOG.md > release-notes.md
-          grep -q '[^[:space:]]' release-notes.md
-      - uses: NuGet/login@v1
+            CHANGELOG.md > artifacts/release-notes.md
+          grep -q '[^[:space:]]' artifacts/release-notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            artifacts/nupkg/*.nupkg
+            artifacts/nupkg/*.snupkg
+            artifacts/release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  # Holds the OIDC permission. Runs no repository code: no checkout, only the packages built above.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         with:
           user: ${{ vars.NUGET_USER }}
-      - run: >
-          dotnet nuget push "artifacts/nupkg/*.nupkg"
-          --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: >
+          dotnet nuget push "release/nupkg/*.nupkg"
+          --api-key "$NUGET_API_KEY"
           --source https://api.nuget.org/v3/index.json
+
+  # The only job that can write to the repository, and it only creates the release.
+  github-release:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --title "Reeve.Pipeline $VERSION" --notes-file release-notes.md
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: >
+          gh release create "$TAG"
+          --repo "$GITHUB_REPOSITORY"
+          --verify-tag
+          --title "Reeve.Pipeline $VERSION"
+          --notes-file release/release-notes.md

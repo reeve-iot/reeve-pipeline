@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 namespace Reeve.Pipeline;
 
 /// <summary>A resolved, ordered set of stages. Built once, at startup, so a mistake in the placements
@@ -18,6 +21,8 @@ public sealed class Pipeline<TContext>
             FirstIrreversibleReason = byId[id].Reversibility.OperatorReason;
             break;
         }
+
+        Fingerprint = ComputeFingerprint(order, byId);
     }
 
     /// <summary>The stage ids, in the order they run forward.</summary>
@@ -30,13 +35,20 @@ public sealed class Pipeline<TContext>
     /// <summary>Why that stage is irreversible; null when there is none.</summary>
     public string? FirstIrreversibleReason { get; }
 
+    /// <summary>A hash of <see cref="Order"/> and of each stage's reversibility. Two pipelines with the same
+    /// fingerprint run the same stages in the same order with the same points of no return. The runner writes
+    /// it into a journal on the journal's first tick and refuses to advance that journal under a pipeline whose
+    /// fingerprint differs; see <see cref="PipelineTickResult.DefinitionChanged"/>. Budgets, ordinals and
+    /// operator reasons do not contribute.</summary>
+    public string Fingerprint { get; }
+
     /// <summary>The stage with this id, or null.</summary>
     public IStage<TContext>? Find(string id) => _byId.GetValueOrDefault(id);
 
     /// <summary>Turns declared placements into a total order.</summary>
     /// <exception cref="PipelineDefinitionException">The set is empty, has a stage without an id, names a
-    /// duplicate id, anchors on a stage that is not there, declares other than exactly one head, or contains
-    /// a cycle.</exception>
+    /// duplicate id, anchors on a stage that is not there or on itself, declares other than exactly one head,
+    /// places a stage before the head, or contains a cycle.</exception>
     public static Pipeline<TContext> Resolve(IEnumerable<IStage<TContext>> stages)
     {
         ArgumentNullException.ThrowIfNull(stages);
@@ -63,9 +75,12 @@ public sealed class Pipeline<TContext>
 
         var head = SoleHead(all);
         var (successors, indegree) = BuildEdges(all, byId, head);
-        var order = Walk(byId, successors, indegree, head);
+        var order = Walk(byId, successors, indegree);
 
-        if (order.Count != byId.Count)
+        // Compare members, not counts: a walk that visits one stage twice and another never has the right
+        // length and the wrong content.
+        var distinct = new HashSet<string>(order, StringComparer.Ordinal);
+        if (distinct.Count != order.Count || !distinct.SetEquals(byId.Keys))
         {
             var stuck = byId.Keys.Except(order).OrderBy(id => id, StringComparer.Ordinal);
             throw new PipelineDefinitionException(
@@ -121,6 +136,17 @@ public sealed class Pipeline<TContext>
                     $"Stage '{stage.Id}' is placed against '{anchor}', which is not in this pipeline.");
             }
 
+            if (string.Equals(anchor, stage.Id, StringComparison.Ordinal))
+            {
+                throw new PipelineDefinitionException($"Stage '{stage.Id}' is placed against itself.");
+            }
+
+            if (stage.Placement.BeforeId is not null && string.Equals(anchor, head, StringComparison.Ordinal))
+            {
+                throw new PipelineDefinitionException(
+                    $"Stage '{stage.Id}' is placed before '{head}', which is the head; nothing runs before the head.");
+            }
+
             if (stage.Placement.AfterId is not null)
             {
                 Link(anchor, stage.Id);
@@ -146,11 +172,10 @@ public sealed class Pipeline<TContext>
     private static List<string> Walk(
         Dictionary<string, IStage<TContext>> byId,
         Dictionary<string, HashSet<string>> successors,
-        Dictionary<string, int> indegree,
-        string head)
+        Dictionary<string, int> indegree)
     {
         var order = new List<string>(byId.Count);
-        var ready = new List<string> { head };
+        var ready = indegree.Where(pair => pair.Value == 0).Select(pair => pair.Key).ToList();
 
         while (ready.Count > 0)
         {
@@ -174,5 +199,18 @@ public sealed class Pipeline<TContext>
         }
 
         return order;
+    }
+
+    private static string ComputeFingerprint(IReadOnlyList<string> order, Dictionary<string, IStage<TContext>> byId)
+    {
+        // Length-prefixed, so no choice of ids can make two different definitions serialise alike.
+        var text = new StringBuilder("reeve-pipeline/v1\n");
+        foreach (var id in order)
+        {
+            text.Append(id.Length).Append(':').Append(id).Append(':')
+                .Append(byId[id].Reversibility.IsReversible ? 'R' : 'I').Append('\n');
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 }

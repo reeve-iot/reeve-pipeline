@@ -13,9 +13,20 @@ renamed or removed while a run was sitting on it.
 Fix: restore the id, or decide in the host what the stranded run means (abandon it, migrate its entries to
 the new id) and write the corrected journal. The library never guesses.
 
+### `DefinitionChanged` is returned and nothing advances
+Cause: the run was started under another definition (its stored `DefinitionFingerprint` differs from
+`pipeline.Fingerprint`), or a stage was inserted before, moved past or removed from the stages the run had
+already completed. Resuming would skip, repeat or reorder a stage, so nothing was called. `tick.Detail` says
+what differs.
+Fix: finish the run with a process that still has the old definition, or check the journal against the new
+`Order` and store it with `DefinitionFingerprint = pipeline.Fingerprint`. See
+[Changing the stage definition while runs are in flight](operations/README.md#changing-the-stage-definition-while-runs-are-in-flight).
+
 ### A failure ended the run as `Failed` instead of unwinding
 Cause: a stage that was entered going forward declares `IrreversibleOnceEntered`, so compensation is
-refused. The failure detail ends with the refusal, naming the stage and quoting its reason.
+refused, either in the current definition or as recorded when the stage was entered. Compensation is also
+refused when an entered stage is no longer in the pipeline. The failure detail ends with the refusal, naming
+the stage and quoting its reason.
 Fix: none at the library level; the run is forward-only past that stage. Use
 `Pipeline<TContext>.FirstIrreversibleStageId` to warn operators before the run starts.
 
@@ -27,7 +38,8 @@ Fix: give the stage a `FailAndCompensate` budget if it should be abandoned, or h
 
 ### `Resolve` throws `PipelineDefinitionException`
 Cause: the set of stages is empty, has a stage without an id, a duplicate id, an anchor that is not in the
-set, no head or more than one `StagePlacement.First`, or the placements form a cycle. The message says
+set, a stage anchored on itself, a stage placed `Before` the head, no head or more than one
+`StagePlacement.First`, or the placements form a cycle. The message says
 which; for a duplicate id, an unknown anchor, several heads or a cycle it also names the stages involved.
 Fix: correct the declarations. `Resolve` is meant to run once, at startup.
 

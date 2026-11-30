@@ -35,6 +35,7 @@ The package takes no dependency.
 | `Compensated` | The backward walk reached the beginning. | Store the journal; stop ticking. |
 | `Failed` | A stage failed and could not be compensated, or an undo failed. `tick.StageId` and `tick.Detail` name it. | Alert; the run needs a person. |
 | `UnknownStage` | The journal names a stage the pipeline does not have. Nothing changed. | Decide what the stranded run means. |
+| `DefinitionChanged` | The pipeline is not the one the run started under: its fingerprint differs, or the stages the run completed are no longer the leading stages of `Order`. Nothing was called and nothing changed; `tick.Detail` says what differs. | Alert. Finish the run with a process that still has the old definition, or check the run against the new one and accept it (see [Upgrading](#upgrading)). |
 
 4. Ask before you start. `pipeline.FirstIrreversibleStageId` and `FirstIrreversibleReason` tell you which
    stage is the point of no return, so you can warn before the run reaches it.
@@ -66,7 +67,42 @@ There is none. Behaviour is configured in code through the stage declarations:
 
 The package follows semantic versioning; removing or renaming a public member is a major version. Read the
 [CHANGELOG](../../CHANGELOG.md) before upgrading. Stored journals are the host's format, so a library upgrade
-does not migrate anything, and stage ids you keep stable remain valid across upgrades.
+does not migrate anything.
+
+### Persisting the journal
+
+Store every member, including the ones added in 1.1.0: `PipelineJournal.DefinitionFingerprint`, and
+`StageEntry.ReversibleWhenEntered` and `StageEntry.IrreversibleReasonWhenEntered`. A serialiser that drops
+them weakens the checks below; a journal written before 1.1.0, which has none of them, is still read and is
+stamped with the current fingerprint on its next tick.
+
+### Changing the stage definition while runs are in flight
+
+A journal stores how far a run got, not the definition it ran under. Keeping stage ids stable is necessary
+but not sufficient: inserting, removing or reordering a stage, or changing a stage's reversibility, changes
+what an in-flight run would do next. The runner therefore refuses to guess:
+
+- On its first tick a journal records `pipeline.Fingerprint`, a hash of `Order` and each stage's
+  reversibility. A tick under a pipeline with a different fingerprint returns `DefinitionChanged` and calls
+  nothing.
+- Independently of the fingerprint, the stages a run completed going forward must be exactly the leading
+  stages of `Order`, in order. A stage inserted before the last completed one, a completed stage moved later
+  or a stage removed from the part already run returns `DefinitionChanged`.
+- Compensation is refused when a stage the run entered is irreversible either now or when it was entered, or
+  is no longer in the pipeline.
+
+During a rolling upgrade:
+
+1. Prefer to drain: let runs that started under the old definition finish on old-version processes before
+   the new definition takes the leader, or block new runs until they have.
+2. Changes that only touch budgets, ordinals that do not change `Order`, or operator reasons keep the
+   fingerprint, and in-flight runs continue.
+3. For any other change, handle `DefinitionChanged`. To move a run onto the new definition, check its
+   journal against the new `Order` (the leading stages must match what ran, and nothing skipped may matter),
+   then store it with `DefinitionFingerprint = pipeline.Fingerprint`. The prefix check still applies after
+   that, so an accepted journal cannot skip a stage inserted before its position.
+4. Never relax `IrreversibleOnceEntered` to unlock an unwind: runs that entered the stage keep the
+   reversibility recorded in their entry.
 
 ## Troubleshooting
 

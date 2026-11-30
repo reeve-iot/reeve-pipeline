@@ -40,7 +40,7 @@ journal to a journal, so tests need no database and no clock.
 | | |
 |---|---|
 | `Id` | Stable, and written into the journal. Renaming one strands runs that are sitting on it. |
-| `Placement` | `First`, `After(id)` or `Before(id)`, plus an ordinal for ties. Order is data, not registration order. |
+| `Placement` | `First`, `After(id)` or `Before(id)`, plus an ordinal for ties. Order is data, not registration order. Nothing may be placed before the head or against itself. |
 | `Reversibility` | `Reversible`, or `IrreversibleOnceEntered(reason)`. The reason is written for an operator to read. |
 | `Budget` | `None`, or a time limit plus `FailAndCompensate` or `KeepWaitingAndReport`. |
 
@@ -57,6 +57,14 @@ journal to a journal, so tests need no database and no clock.
 - A stage reports failure by returning `Failed(reason)`. An exception it throws propagates out of
   `AdvanceAsync` and nothing is recorded, so the next tick calls the same stage again. A stage that keeps
   throwing is retried on every tick and its budget never runs out, because only `Working` is measured.
+
+### Changing the definition under a running run
+
+A journal records a fingerprint of the definition it started under (the order of the stages and their
+reversibility). A tick under a pipeline with another fingerprint, or under one whose leading stages are not
+exactly the stages the run already completed, returns `DefinitionChanged` and calls nothing. Each forward
+entry also records whether its stage was reversible when it was entered, so a later definition cannot unlock
+an unwind past a point of no return.
 
 ## Documentation
 

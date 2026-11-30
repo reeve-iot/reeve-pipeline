@@ -26,6 +26,14 @@ public enum PipelineTickResult
     /// <summary>The journal names a stage this pipeline does not have. Nothing was called and nothing
     /// changed: what that means for a stored row is the caller's to decide.</summary>
     UnknownStage = 6,
+
+    /// <summary>The pipeline no longer matches the journal: its fingerprint differs from the one recorded when
+    /// the run started, or the stages the journal completed are no longer the leading stages of
+    /// <see cref="Pipeline{TContext}.Order"/> (one was inserted before, moved past or removed from the part
+    /// already run). Nothing was called and nothing changed; <see cref="PipelineTick.Detail"/> says what
+    /// differs. Resuming would skip, repeat or reorder stages, so the caller decides: finish the run with the
+    /// definition that started it, or rewrite the journal.</summary>
+    DefinitionChanged = 7,
 }
 
 /// <summary>One tick's answer. <see cref="Journal"/> is what the caller persists.</summary>

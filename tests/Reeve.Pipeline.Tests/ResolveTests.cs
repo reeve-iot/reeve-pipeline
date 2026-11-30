@@ -135,4 +135,58 @@ public sealed class ResolveTests
 
         act.Should().Throw<PipelineDefinitionException>().WithMessage("*cycle*b, c*");
     }
+
+    [Fact]
+    public void Before_the_head_plus_a_self_anchor_is_refused_rather_than_duplicating_the_head()
+    {
+        var act = () => Pipeline<TestContext>.Resolve(
+        [
+            Stage("a", StagePlacement.First),
+            Stage("b", StagePlacement.Before("a")),
+            Stage("c", StagePlacement.After("c")),
+        ]);
+
+        act.Should().Throw<PipelineDefinitionException>();
+    }
+
+    [Fact]
+    public void Before_the_head_is_refused_and_named()
+    {
+        var act = () => Pipeline<TestContext>.Resolve(
+        [
+            Stage("a", StagePlacement.First),
+            Stage("b", StagePlacement.Before("a")),
+        ]);
+
+        act.Should().Throw<PipelineDefinitionException>().WithMessage("*'b'*before 'a'*head*");
+    }
+
+    [Fact]
+    public void A_stage_anchored_on_itself_is_refused_and_named()
+    {
+        var act = () => Pipeline<TestContext>.Resolve(
+        [
+            Stage("a", StagePlacement.First),
+            Stage("b", StagePlacement.After("a")),
+            Stage("c", StagePlacement.Before("c")),
+        ]);
+
+        act.Should().Throw<PipelineDefinitionException>().WithMessage("*'c'*against itself*");
+    }
+
+    [Fact]
+    public void Every_resolved_order_holds_each_stage_exactly_once()
+    {
+        var pipeline = Pipeline<TestContext>.Resolve(
+        [
+            Stage("a", StagePlacement.First),
+            Stage("d", StagePlacement.After("c")),
+            Stage("b", StagePlacement.Before("c")),
+            Stage("c", StagePlacement.After("a")),
+            Stage("e", StagePlacement.After("a", ordinal: 9)),
+        ]);
+
+        pipeline.Order.Should().OnlyHaveUniqueItems().And.BeEquivalentTo(["a", "b", "c", "d", "e"]);
+        pipeline.Order[0].Should().Be("a");
+    }
 }
