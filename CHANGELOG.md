@@ -5,7 +5,7 @@ All notable changes to `Reeve.Pipeline` are documented here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Removing or renaming a public member is a major
 change.
 
-## 1.1.0 - Unreleased
+## 1.1.0 - 2026-11-30
 
 ### Security
 
