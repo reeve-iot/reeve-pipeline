@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Reeve.Pipeline.Tests;
@@ -65,8 +65,8 @@ public sealed class ForwardWalkTests
             PipelineTickResult.Advanced, PipelineTickResult.Advanced, PipelineTickResult.Completed);
         journal.State.Should().Be(PipelineState.Completed);
         journal.Entries.Select(e => e.StageId).Should().Equal("a", "b", "c");
-        journal.Entries.Should().OnlyContain(e => e.State == StageEntryState.Done);
-        stages.Should().OnlyContain(s => s.Calls.Count == 1);
+        journal.Entries.Should().NotBeEmpty().And.OnlyContain(e => e.State == StageEntryState.Done);
+        stages.Should().NotBeEmpty().And.OnlyContain(s => s.Calls.Count == 1);
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class ForwardWalkTests
 
         tick.Journal.Should().BeSameAs(done);
         tick.Result.Should().Be(PipelineTickResult.Completed);
-        stages.Should().OnlyContain(s => s.Calls.Count == 0,
+        stages.Should().NotBeEmpty().And.OnlyContain(s => s.Calls.Count == 0,
             "a caller whose row and whose loop disagree by one tick is normal, not an error");
     }
 

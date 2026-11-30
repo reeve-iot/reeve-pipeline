@@ -1,6 +1,6 @@
 using System.IO.Compression;
 using System.Xml.Linq;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace Reeve.Pipeline.Tests;
 
