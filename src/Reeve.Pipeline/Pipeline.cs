@@ -15,11 +15,11 @@ public sealed class Pipeline<TContext>
         Order = order;
         _byId = byId;
 
-        foreach (var id in order.Where(id => !byId[id].Reversibility.IsReversible))
+        var firstIrreversible = order.FirstOrDefault(id => !byId[id].Reversibility.IsReversible);
+        if (firstIrreversible is not null)
         {
-            FirstIrreversibleStageId = id;
-            FirstIrreversibleReason = byId[id].Reversibility.OperatorReason;
-            break;
+            FirstIrreversibleStageId = firstIrreversible;
+            FirstIrreversibleReason = byId[firstIrreversible].Reversibility.OperatorReason;
         }
 
         Fingerprint = ComputeFingerprint(order, byId);
