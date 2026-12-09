@@ -12,6 +12,11 @@ dotnet test tests/Reeve.Pipeline.Tests -c Release --no-build
 
 Pack before testing: `PackageTests` inspects the produced package and fails if there is none.
 
+`AotConsumerTests` publishes a NativeAOT application and runs it, so the machine needs the native toolchain
+for the platform (on Linux, `clang` and `zlib1g-dev`; see the
+[NativeAOT prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#native-aot-prerequisites)).
+The first run downloads the ILCompiler packages.
+
 For how the library works internally, see [docs/architecture](docs/architecture/README.md).
 
 ## Pull requests

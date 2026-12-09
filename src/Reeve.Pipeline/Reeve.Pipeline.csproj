@@ -3,6 +3,8 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsAotCompatible>true</IsAotCompatible>
+    <WarningsAsErrors>$(WarningsAsErrors);$(ReeveAotAnalyzerErrors)</WarningsAsErrors>
     <PackageId>Reeve.Pipeline</PackageId>
     <Description>A pipeline of stages with Up/Down compensation. No persistence, no scheduler, no dependency injection: the caller ticks it and stores the journal it hands back.</Description>
     <PackageTags>pipeline;saga;compensation;routing-slip;state-machine</PackageTags>
