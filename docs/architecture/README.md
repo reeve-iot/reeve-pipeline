@@ -100,7 +100,18 @@ is never compensated.
 - Unknown stage ids are reported as `UnknownStage`, not thrown.
 - Every `await` in the library uses `ConfigureAwait(false)`, so it never captures a consumer's
   synchronisation context.
+- The library uses no reflection, runtime code generation or serialisation, so it is trimmable and
+  NativeAOT-compatible. The project sets `IsAotCompatible` and builds with the trim and AOT analyser warnings
+  as errors (`ReeveAotAnalyzerErrors` in `Directory.Build.props`), so a change that needs reflection fails the
+  build instead of reaching a consumer.
 
 ## Tests
 
 The tests are plain unit tests: no database, clock or container. Time is a `FakeTimeProvider`.
+
+`AotConsumerTests` is the exception in cost, not in kind. It publishes `tests/Reeve.Pipeline.AotConsumer`, a
+small console application, with `PublishAot`, fails on any trim or AOT diagnostic in the publish output, runs the
+native binary and compares what it printed with the expected walk. The application exercises `Resolve`, a forward
+walk, a budget, compensation, an irreversible stage, a changed definition, a refused definition, and a value-type
+`TContext`. The test needs the native toolchain that NativeAOT publishing needs (on Linux, `clang` and the
+zlib development headers).

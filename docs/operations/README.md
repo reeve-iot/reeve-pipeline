@@ -17,6 +17,14 @@ dotnet add package Reeve.Pipeline
 
 The package takes no dependency.
 
+### Trimming and NativeAOT
+
+The package is marked `IsAotCompatible`: trimming and `PublishAot` report no warning from it, and it needs no
+trimmer root, rd.xml or source-generated context. `TContext` and your stages are yours; the library never
+inspects them, so they are as trim-safe as the code you write in them. The library ships no serialiser, so the
+journal's format, and whether it is AOT-safe, is your host's (for `System.Text.Json`, add the journal types to a
+`JsonSerializerContext`).
+
 ## Running a pipeline
 
 1. Resolve once at startup. `Pipeline<TContext>.Resolve(stages)` validates the placements and throws

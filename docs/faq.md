@@ -64,6 +64,11 @@ on the next tick, which keeps the rule of one stage call per tick.
 ### Can I run stages in parallel or branch?
 No. The pipeline is a line.
 
+### Does it work with trimming and NativeAOT?
+Yes. The package is marked `IsAotCompatible` and a test publishes a NativeAOT application against it. Serialising
+the journal is the host's job and has to be AOT-safe on its own: use a source-generated serialiser context for
+`PipelineJournal` and `StageEntry`.
+
 ### Can I persist the journal in my own format?
 Yes. The journal is an immutable record and the library ships no serialiser. Store the entries, direction and
 state however your host stores things.

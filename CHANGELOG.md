@@ -5,6 +5,15 @@ All notable changes to `Reeve.Pipeline` are documented here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Removing or renaming a public member is a major
 change.
 
+## 1.1.1 - 2026-12-09
+
+### Added
+
+- The package is marked `IsAotCompatible`, so a trimmed or NativeAOT application gets no trim or AOT warning from
+  it. The library uses no reflection, runtime code generation or serialisation, and the build treats the trim and
+  AOT analyser warnings as errors. A test publishes a small NativeAOT application that walks a pipeline forward,
+  through compensation, past an irreversible stage and across a changed definition, and fails on any warning.
+
 ## 1.1.0 - 2026-11-30
 
 ### Security
