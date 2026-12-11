@@ -130,22 +130,7 @@ public sealed class Pipeline<TContext>
                 continue;
             }
 
-            if (!byId.ContainsKey(anchor))
-            {
-                throw new PipelineDefinitionException(
-                    $"Stage '{stage.Id}' is placed against '{anchor}', which is not in this pipeline.");
-            }
-
-            if (string.Equals(anchor, stage.Id, StringComparison.Ordinal))
-            {
-                throw new PipelineDefinitionException($"Stage '{stage.Id}' is placed against itself.");
-            }
-
-            if (stage.Placement.BeforeId is not null && string.Equals(anchor, head, StringComparison.Ordinal))
-            {
-                throw new PipelineDefinitionException(
-                    $"Stage '{stage.Id}' is placed before '{head}', which is the head; nothing runs before the head.");
-            }
+            RefuseInvalidAnchor(stage, anchor, byId, head);
 
             if (stage.Placement.AfterId is not null)
             {
@@ -167,6 +152,27 @@ public sealed class Pipeline<TContext>
         }
 
         return (successors, indegree);
+    }
+
+    private static void RefuseInvalidAnchor(
+        IStage<TContext> stage, string anchor, Dictionary<string, IStage<TContext>> byId, string head)
+    {
+        if (!byId.ContainsKey(anchor))
+        {
+            throw new PipelineDefinitionException(
+                $"Stage '{stage.Id}' is placed against '{anchor}', which is not in this pipeline.");
+        }
+
+        if (string.Equals(anchor, stage.Id, StringComparison.Ordinal))
+        {
+            throw new PipelineDefinitionException($"Stage '{stage.Id}' is placed against itself.");
+        }
+
+        if (stage.Placement.BeforeId is not null && string.Equals(anchor, head, StringComparison.Ordinal))
+        {
+            throw new PipelineDefinitionException(
+                $"Stage '{stage.Id}' is placed before '{head}', which is the head; nothing runs before the head.");
+        }
     }
 
     private static List<string> Walk(
